@@ -68,7 +68,7 @@ class NoteUtils {
     }
   }
 
-  /// Her iki gösterimi de birlikte göster
+  /// Her iki gösterimi de birlikte göster (kısa format)
   static String formatNoteBoth(String note) {
     final english = note;
     final turkish = toTurkish(note);
@@ -77,7 +77,12 @@ class NoteUtils {
       return english;
     }
     
-    return '$english ($turkish)';
+    // Oktav numarasını kaldır (tel seçiminde gereksiz)
+    final englishNote = english.replaceAll(RegExp(r'\d+'), '');
+    final turkishNote = turkish.replaceAll(RegExp(r'\d+'), '');
+    
+    // Daha kısa format: "C#/Do#"
+    return '$englishNote/$turkishNote';
   }
 
   /// Sadece nota ismini döndür (oktav olmadan)

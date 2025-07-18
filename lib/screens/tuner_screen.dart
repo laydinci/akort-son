@@ -176,10 +176,8 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
     showDialog(
       context: context,
       builder: (context) => SettingsDialog(
-        selectedNote: tunerProvider.rootNote,
         centSensitivity: tunerProvider.centSensitivity,
         noteDisplayMode: tunerProvider.noteDisplayMode,
-        onNoteSelected: tunerProvider.setRootNote,
         onSensitivityChanged: tunerProvider.setCentSensitivity,
         onNoteDisplayModeChanged: tunerProvider.setNoteDisplayMode,
       ),
@@ -513,7 +511,7 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
             ),
           ),
           
-          const SizedBox(height: 40),
+          const SizedBox(height: 20), // 40'tan 20'ye düşürdüm
           
           // Ana nota göstergesi - büyük ve etkileyici
           AnimatedBuilder(
@@ -522,12 +520,12 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
               return Stack(
                 alignment: Alignment.center,
                 children: [
-                  // Dönen arka plan halkası
+                  // Dönen arka plan halkası (%50 büyütüldü)
                   Transform.rotate(
                     angle: _rotationAnimation.value,
                     child: Container(
-                      width: 200,
-                      height: 200,
+                      width: 300,
+                      height: 300,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         border: Border.all(
@@ -544,10 +542,10 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
                     ),
                   ),
                   
-                  // Merkez nota göstergesi
+                  // Merkez nota göstergesi (%36 büyütüldü)
                   Container(
-                    width: 160,
-                    height: 160,
+                    width: 240,
+                    height: 240,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: RadialGradient(
@@ -609,12 +607,12 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
             },
           ),
           
-          const SizedBox(height: 40),
+          const SizedBox(height: 20), // 40'tan 20'ye düşürdüm
           
           // Modern cent göstergesi
           _buildModernCentMeter(screenWidth, clampedCents, accuracy),
           
-          const SizedBox(height: 30),
+          const SizedBox(height: 15), // 30'dan 15'e düşürdüm
           
           // Cent değeri ve durum
           Row(
@@ -639,7 +637,9 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
 
   Widget _buildModernCentMeter(double screenWidth, double clampedCents, NoteAccuracy accuracy) {
     final meterWidth = screenWidth * 0.8;
-    final position = (clampedCents / 50.0) * (meterWidth / 2);
+    // Position hesaplamasını daha güvenli yap - topun dışarı taşmasını engelle
+    final maxPosition = (meterWidth / 2) - 20; // 20 = top boyutunun yarısı + güvenlik marjı
+    final position = (clampedCents / 50.0) * maxPosition;
     
     return Container(
       width: meterWidth,
@@ -682,7 +682,7 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
             ),
           ),
           
-          // Hareketli gösterge
+          // Hareketli gösterge - dışarı taşmayacak şekilde güvenli pozisyon
           AnimatedPositioned(
             duration: const Duration(milliseconds: 100),
             curve: Curves.easeOut,
@@ -714,20 +714,17 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
             ),
           ),
           
-          // Ölçek işaretleri
+          // Ölçek işaretleri - sıfır kaldırıldı, merkez çizgisi yetiyor
           Positioned(
-            top: 35,
+            top: 35, // Eski pozisyona geri döndüm
+            left: 20, // Sol taraftan 20 piksel içeri
+            right: 20, // Sağ taraftan 20 piksel içeri
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text('-50', style: TextStyle(color: Colors.grey[600], fontSize: 12)),
-                SizedBox(width: meterWidth * 0.2),
                 Text('-25', style: TextStyle(color: Colors.grey[600], fontSize: 12)),
-                SizedBox(width: meterWidth * 0.2),
-                Text('0', style: TextStyle(color: Colors.orange, fontSize: 14, fontWeight: FontWeight.bold)),
-                SizedBox(width: meterWidth * 0.2),
                 Text('+25', style: TextStyle(color: Colors.grey[600], fontSize: 12)),
-                SizedBox(width: meterWidth * 0.2),
                 Text('+50', style: TextStyle(color: Colors.grey[600], fontSize: 12)),
               ],
             ),
@@ -822,16 +819,16 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
   double _getFontSizeForNote(String note) {
     // Eğer nota çift gösterim içeriyorsa (örn: "C (Do)"), font boyutunu küçült
     if (note.contains('(') && note.contains(')')) {
-      return 40; // Küçük font boyutu - çift gösterim için
+      return 38; // Küçük font boyutu - çift gösterim için
     }
     
     // getNoteNameOnly fonksiyonu sonrası uzun metinleri kontrol et
     final processedNote = _getNoteNameOnly(note);
     if (processedNote.contains('/') || processedNote.length > 3) {
-      return 38; // Küçük font boyutu - "C/Do" gibi formatlar için
+      return 30; // Küçük font boyutu - "C#/Do#" gibi # işaretli formatlar için
     }
     
-    return 64; // Normal font boyutu - tek nota için
+    return 60; // Normal font boyutu - tek nota için
   }
 }
 

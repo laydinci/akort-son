@@ -40,10 +40,8 @@ class _HomeScreenState extends State<HomeScreen> {
     showDialog(
       context: context,
       builder: (context) => SettingsDialog(
-        selectedNote: tunerProvider.rootNote,
         centSensitivity: tunerProvider.centSensitivity,
         noteDisplayMode: tunerProvider.noteDisplayMode,
-        onNoteSelected: tunerProvider.setRootNote,
         onSensitivityChanged: tunerProvider.setCentSensitivity,
         onNoteDisplayModeChanged: tunerProvider.setNoteDisplayMode,
       ),
@@ -151,10 +149,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             context: context,
                             builder: (context) => Consumer<TunerProvider>(
                               builder: (context, tunerProvider, child) => SettingsDialog(
-                                selectedNote: tunerProvider.rootNote,
                                 centSensitivity: tunerProvider.centSensitivity,
                                 noteDisplayMode: tunerProvider.noteDisplayMode,
-                                onNoteSelected: tunerProvider.setRootNote,
                                 onSensitivityChanged: tunerProvider.setCentSensitivity,
                                 onNoteDisplayModeChanged: tunerProvider.setNoteDisplayMode,
                               ),

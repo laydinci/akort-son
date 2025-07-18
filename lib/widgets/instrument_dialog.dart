@@ -44,7 +44,7 @@ class InstrumentDialog extends StatelessWidget {
                 itemCount: instruments.length,
                 itemBuilder: (context, index) {
                   final instrument = instruments[index];
-                  final isSelected = instrument.type == selectedInstrument.type;
+                  final isSelected = instrument.name == selectedInstrument.name;
                   return Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     child: Material(

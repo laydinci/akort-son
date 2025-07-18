@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:math';
 import 'package:record/record.dart';
 import 'package:pitch_detector_dart/pitch_detector.dart';
-import 'package:pitch_detector_dart/pitch_detector_result.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 class TunerServiceException implements Exception {
   final String message;
@@ -19,13 +17,11 @@ class TunerService {
   final _errorController = StreamController<String>.broadcast();
   
   static const int _sampleRate = 44100;
-  static const int _bufferSize = 1024; // Daha hızlı yanıt için küçültüldü
   static const int _smoothingFactor = 2; // Daha hızlı yanıt için azaltıldı
   
   List<double> _recentPitches = [];
   bool _isInitialized = false;
   bool _isRunning = false;
-  double _frequencySensitivity = 1.0;
   double _noiseThreshold = -40.0;
   StreamSubscription<List<int>>? _audioStreamSubscription;
 
@@ -105,10 +101,6 @@ class TunerService {
     stop();
     _controller.close();
     _errorController.close();
-  }
-
-  void setFrequencySensitivity(double value) {
-    _frequencySensitivity = value;
   }
 
   void setNoiseThreshold(double value) {

@@ -1,10 +1,9 @@
 import 'dart:async';
 import 'dart:math';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import '../models/instrument.dart';
 import '../services/tuner_service.dart';
 import '../utils/note_utils.dart';
-import 'package:flutter/material.dart';
 
 enum TuningStatus {
   perfect,
@@ -32,7 +31,6 @@ class TunerProvider extends ChangeNotifier {
   String? _error;
   bool _isListening = false;
   TuningStatus _tuningStatus = TuningStatus.unknown;
-  String _rootNote = 'A';
   String _currentNote = '';
   double _centDifference = 0.0;
   Color _statusColor = Colors.white24;
@@ -40,16 +38,8 @@ class TunerProvider extends ChangeNotifier {
   double _centSensitivity = 10.0; // Kullanıcı ayarlanabilir hassasiyet
   NoteDisplayMode _noteDisplayMode = NoteDisplayMode.english; // Yeni: nota gösterim modu
 
-  // Tüm olası kök notalar
-  static const List<String> availableRootNotes = [
-    'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'
-  ];
-
   // Tuning sensitivity constants
-  static const double _inTuneCentsThreshold = 10.0;
   static const double _fineInTuneCentsThreshold = 5.0;
-  static const double _farCentsThreshold = 40.0; // Kırmızı bölge eşiği
-  static const double _closeCentsThreshold = 20.0; // Sarı bölge eşiği
 
   int _selectedStringIndex = 0;
   int get selectedStringIndex => _selectedStringIndex;
@@ -89,7 +79,6 @@ class TunerProvider extends ChangeNotifier {
   TuningStatus get tuningStatus => _tuningStatus;
   String? get error => _error;
   bool get hasError => _error != null;
-  String get rootNote => _rootNote;
   String get currentNote => _currentNote;
   double get centDifference => _centDifference;
   Color get statusColor => _statusColor;
@@ -171,13 +160,6 @@ class TunerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setRootNote(String note) {
-    _rootNote = note;
-    // Eğer mevcut enstrüman için karar sesi değiştiriliyorsa, akorları güncelle
-    _updateTuningsForRootNote();
-    notifyListeners();
-  }
-
   void setCentSensitivity(double sensitivity) {
     _centSensitivity = sensitivity;
     // Hassasiyet değiştiğinde renkleri güncelle
@@ -187,30 +169,13 @@ class TunerProvider extends ChangeNotifier {
       notifyListeners();
     }
 
-  void _updateTuningsForRootNote() {
-    // Seçili enstrüman için karar sesine göre akorları güncelle
-    final transposedTunings = _currentInstrument.getTuningsForRootNote('${_rootNote}3');
-    if (transposedTunings.isNotEmpty) {
-      // İlk uygun akoru seç
-      _currentTuning = transposedTunings.first;
-      _currentStringIndex = 0;
-    }
-  }
-
   // Kullanıcı tanımlı hassasiyete göre renk hesaplama
-  Color _getTuningColor(double centsDifference) {
-    final absCents = centsDifference.abs();
-    final sensitivity = _centSensitivity;
-    
-    if (absCents <= sensitivity * 0.5) {
-      return Colors.green; // Mükemmel akort - yeşil
-    } else if (absCents <= sensitivity) {
-      return Colors.yellow; // Yakın - sarı
-    } else if (absCents <= sensitivity * 2) {
-      return Colors.orange; // Orta - turuncu
-    } else {
-      return Colors.red; // Uzak - kırmızı
-    }
+  Color _getTuningColor(double cents) {
+    final absCents = cents.abs();
+    if (absCents <= 5.0) return Colors.green;
+    if (absCents <= 15.0) return Colors.yellow;
+    if (absCents <= 30.0) return Colors.orange;
+    return Colors.red;
   }
 
   void _updateTuningStatus(double frequency) {
@@ -428,7 +393,7 @@ class TunerProvider extends ChangeNotifier {
   }
 
   // Getter'lar
-  List<String> get availableNotes => availableRootNotes;
+
   List<Instrument> get instruments => Instrument.all;
 
   TuningStatus _getTuningStatus(double currentFrequency, double targetFrequency, String currentNote, String targetNote) {

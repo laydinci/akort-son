@@ -35,12 +35,15 @@ class TunerDisplay extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
-              currentNote,
+              _getNoteNameOnly(tuner.formattedCurrentNote),
               style: TextStyle(
-                fontSize: 48,
+                fontSize: _getFontSizeForNote(tuner.formattedCurrentNote),
                 fontWeight: FontWeight.bold,
                 color: tuningColor,
               ),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(width: 16),
             Icon(
@@ -50,16 +53,19 @@ class TunerDisplay extends StatelessWidget {
             ),
             const SizedBox(width: 16),
             Text(
-              targetNote,
-              style: const TextStyle(
-                fontSize: 48,
+              _getNoteNameOnly(tuner.formattedTargetNote),
+              style: TextStyle(
+                fontSize: _getFontSizeForNote(tuner.formattedTargetNote),
                 fontWeight: FontWeight.bold,
                 color: Colors.white,
               ),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4), // 6'dan 4'e düşürdüm
 
         // Cent farkı göstergesi
         Text(
@@ -70,7 +76,7 @@ class TunerDisplay extends StatelessWidget {
             color: tuningColor,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4), // 6'dan 4'e düşürdüm
 
         // Durum mesajı
         Text(
@@ -81,68 +87,91 @@ class TunerDisplay extends StatelessWidget {
             color: tuningColor,
           ),
         ),
+        const SizedBox(height: 2), // 4'ten 2'ye düşürdüm - daire ile arasında daha küçük boşluk
 
-        // Akort göstergesi çemberi
-        CustomPaint(
-          size: const Size(200, 200),
-          painter: TunerPainter(
-            currentFrequency: currentFrequency,
-            targetFrequency: targetFrequency,
-            color: tuningColor,
+        // Akort göstergesi çemberi - Container ile büyük daire
+        Container(
+          width: 300,
+          height: 300,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(
+              colors: [
+                tuningColor.withOpacity(0.2),
+                tuningColor.withOpacity(0.05),
+              ],
+            ),
+            border: Border.all(
+              color: tuningColor.withOpacity(0.4),
+              width: 2,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: tuningColor.withOpacity(0.3),
+                blurRadius: 30,
+                spreadRadius: 5,
+              ),
+            ],
+          ),
+          child: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '${currentFrequency.toStringAsFixed(1)} Hz',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.white70,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  statusText,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: tuningColor,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
           ),
         ),
       ],
     );
   }
-}
 
-class TunerPainter extends CustomPainter {
-  final double currentFrequency;
-  final double targetFrequency;
-  final Color color;
-
-  TunerPainter({
-    required this.currentFrequency,
-    required this.targetFrequency,
-    required this.color,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2;
-
-    // Arka plan çemberi
-    final backgroundPaint = Paint()
-      ..color = Colors.white24
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.0;
-
-    canvas.drawCircle(center, radius - 10, backgroundPaint);
-
-    if (currentFrequency > 0) {
-      // Akort göstergesi
-      final paint = Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.0;
-
-      // Çember yayı çiz
-      final rect = Rect.fromCircle(center: center, radius: radius - 10);
-      canvas.drawArc(
-        rect,
-        -3.14 / 2, // Başlangıç açısı (üst orta)
-        3.14, // Yarım çember (180 derece)
-        false,
-        paint,
-      );
+  // # işaretli notalar için dinamik font boyutu - enstrüman tuner için optimize
+  double _getFontSizeForNote(String note) {
+    // Eğer nota çift gösterim içeriyorsa (örn: "C (Do)"), font boyutunu küçült
+    if (note.contains('(') && note.contains(')')) {
+      return 38; // Küçük font boyutu - çift gösterim için
     }
+    
+    // getNoteNameOnly fonksiyonu sonrası uzun metinleri kontrol et
+    final processedNote = _getNoteNameOnly(note);
+    if (processedNote.contains('/') || processedNote.length > 3) {
+      return 30; // Daha küçük font boyutu - "C#/Do#" gibi # işaretli formatlar için
+    }
+    
+    return 65; // Normal font boyutu - tek nota için (biraz daha küçültüldü)
   }
 
-  @override
-  bool shouldRepaint(TunerPainter oldDelegate) {
-    return oldDelegate.currentFrequency != currentFrequency ||
-        oldDelegate.targetFrequency != targetFrequency ||
-        oldDelegate.color != color;
+  String _getNoteNameOnly(String note) {
+    // Eğer nota çift gösterim içeriyorsa (örn: "C (Do)"), kısa format kullan
+    if (note.contains('(') && note.contains(')')) {
+      // "C (Do)" -> "C/Do" gibi daha kısa format
+      final parts = note.split('(');
+      if (parts.length == 2) {
+        final englishPart = parts[0].trim().replaceAll(RegExp(r'\d+'), '');
+        final turkishPart = parts[1].replaceAll(')', '').trim();
+        return '$englishPart/$turkishPart';
+      }
+    }
+    
+    // Sadece rakamları kaldır, diğer karakterleri (# dahil) tut
+    return note.replaceAll(RegExp(r'\d+'), '');
   }
 } 

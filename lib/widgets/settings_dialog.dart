@@ -2,19 +2,15 @@ import 'package:flutter/material.dart';
 import '../providers/tuner_provider.dart';
 
 class SettingsDialog extends StatefulWidget {
-  final String selectedNote;
   final double centSensitivity;
   final NoteDisplayMode noteDisplayMode;
-  final Function(String) onNoteSelected;
   final Function(double) onSensitivityChanged;
   final Function(NoteDisplayMode) onNoteDisplayModeChanged;
 
   const SettingsDialog({
     super.key,
-    required this.selectedNote,
     required this.centSensitivity,
     required this.noteDisplayMode,
-    required this.onNoteSelected,
     required this.onSensitivityChanged,
     required this.onNoteDisplayModeChanged,
   });
@@ -24,22 +20,18 @@ class SettingsDialog extends StatefulWidget {
 }
 
 class _SettingsDialogState extends State<SettingsDialog> {
-  late String _selectedNote;
   late double _centSensitivity;
   late NoteDisplayMode _noteDisplayMode;
 
   @override
   void initState() {
     super.initState();
-    _selectedNote = widget.selectedNote;
     _centSensitivity = widget.centSensitivity;
     _noteDisplayMode = widget.noteDisplayMode;
   }
 
   @override
   Widget build(BuildContext context) {
-    const notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-
     return Dialog(
       backgroundColor: Colors.grey[900],
       shape: RoundedRectangleBorder(
@@ -79,68 +71,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Karar Sesi Seçimi
-                    Text(
-                      'Karar Sesi',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.grey[800],
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 4,
-                  childAspectRatio: 1.2,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                ),
-                itemCount: notes.length,
-                itemBuilder: (context, index) {
-                  final note = notes[index];
-                  final isSelected = note == _selectedNote;
-                  
-                  return GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _selectedNote = note;
-                      });
-                      widget.onNoteSelected(note);
-                    },
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: isSelected ? Colors.orange : Colors.grey[700],
-                        borderRadius: BorderRadius.circular(8),
-                        border: isSelected 
-                          ? Border.all(color: Colors.orange, width: 2)
-                          : null,
-                      ),
-                      child: Center(
-                        child: Text(
-                          note,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: isSelected ? Colors.black : Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            
-            const SizedBox(height: 32),
+
             
             // Cent Hassasiyeti
             Text(

@@ -35,7 +35,7 @@ class AppHeader extends StatelessWidget {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          for (final instrument in Instrument.allInstruments)
+                          for (final instrument in Instrument.all)
                             ListTile(
                               title: Text(instrument.name),
                               onTap: () {
@@ -55,7 +55,12 @@ class AppHeader extends StatelessWidget {
               onPressed: () {
                 showDialog(
                   context: context,
-                  builder: (context) => const SettingsDialog(),
+                  builder: (context) => SettingsDialog(
+                    centSensitivity: tuner.centSensitivity,
+                    noteDisplayMode: tuner.noteDisplayMode,
+                    onSensitivityChanged: tuner.setCentSensitivity,
+                    onNoteDisplayModeChanged: tuner.setNoteDisplayMode,
+                  ),
                 );
               },
             ),
