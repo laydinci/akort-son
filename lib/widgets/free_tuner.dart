@@ -65,10 +65,8 @@ class _FreeTunerState extends State<FreeTuner> with TickerProviderStateMixin {
           return _buildSilentState(context);
         }
 
-        // Nota analizi için TunerService kullan
-        final tunerService = TunerService();
-        final analysis = tunerService.analyzeFrequency(frequency);
-        final cents = analysis['cents'] as double? ?? 0.0;
+        // TunerProvider'dan gelen verileri kullan
+        final cents = tunerProvider.centDifference;
         
         // Nota doğruluğuna göre renk
         final noteAccuracy = _getNoteAccuracy(cents);

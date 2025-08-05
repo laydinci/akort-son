@@ -21,7 +21,9 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     // Uygulama başladığında tuner'ı başlat
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<TunerProvider>().startTuning();
+      final provider = context.read<TunerProvider>();
+      provider.setChromaticMode(true); // Ana sayfa = Kromatik mod
+      provider.startTuning();
     });
   }
 

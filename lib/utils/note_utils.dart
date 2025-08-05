@@ -1,10 +1,12 @@
+import 'dart:math';
+
 class NoteUtils {
   // İngilizce notaları Türkçe karşılıkları - bemol/diyez güncellemesi
   static const Map<String, String> _englishToTurkish = {
     'C': 'Do',
     'C#': 'Do#',
     'Db': 'Reb', // Re bemol
-    'D': 'Re', 
+    'D': 'Re',
     'D#': 'Re#', // Eski versiyon uyumluluğu için
     'Eb': 'Mib', // Mi bemol
     'E': 'Mi',
@@ -26,7 +28,7 @@ class NoteUtils {
     'Do#': 'C#',
     'Reb': 'Db',
     'Re': 'D',
-    'Re#': 'D#', 
+    'Re#': 'D#',
     'Mib': 'Eb', // Mi bemol
     'Mi': 'E',
     'Fa': 'F',
@@ -41,30 +43,32 @@ class NoteUtils {
     'Si': 'B',
   };
 
-  /// İngilizce notayı Türkçe'ye çevirir (örn: "C4" -> "Do4")
+  /// İngilizce notayı Türkçe'ye çevirir (örn: "Db4" -> "Reb4")
   static String toTurkish(String englishNote) {
     if (englishNote.isEmpty) return '';
-    
-    final match = RegExp(r'([A-G]#?)(\d*)').firstMatch(englishNote);
+
+    // DÜZELTİLDİ: Regex'e 'b' (bemol) karakteri eklendi.
+    final match = RegExp(r'([A-G][#b]?)(\d*)').firstMatch(englishNote);
     if (match == null) return englishNote;
-    
+
     final noteName = match.group(1)!;
     final octave = match.group(2) ?? '';
-    
+
     final turkishNote = _englishToTurkish[noteName] ?? noteName;
     return turkishNote + octave;
   }
 
-  /// Türkçe notayı İngilizce'ye çevirir (örn: "Do4" -> "C4")
+  /// Türkçe notayı İngilizce'ye çevirir (örn: "Reb4" -> "Db4")
   static String toEnglish(String turkishNote) {
     if (turkishNote.isEmpty) return '';
-    
-    final match = RegExp(r'([A-ZÇĞıİÖŞÜçğıışü]+#?)(\d*)').firstMatch(turkishNote);
+
+    // DÜZELTİLDİ: Regex'e 'b' (bemol) karakteri eklendi.
+    final match = RegExp(r'([A-ZÇĞİÖŞÜçğıöşü]+[#b]?)(\d*)').firstMatch(turkishNote);
     if (match == null) return turkishNote;
-    
+
     final noteName = match.group(1)!;
     final octave = match.group(2) ?? '';
-    
+
     final englishNote = _turkishToEnglish[noteName] ?? noteName;
     return englishNote + octave;
   }
@@ -82,15 +86,15 @@ class NoteUtils {
   static String formatNoteBoth(String note) {
     final english = note;
     final turkish = toTurkish(note);
-    
+
     if (english == turkish) {
       return english;
     }
-    
+
     // Oktav numarasını kaldır (tel seçiminde gereksiz)
     final englishNote = english.replaceAll(RegExp(r'\d+'), '');
     final turkishNote = turkish.replaceAll(RegExp(r'\d+'), '');
-    
+
     // Daha kısa format: "C#/Do#"
     return '$englishNote/$turkishNote';
   }
@@ -98,8 +102,27 @@ class NoteUtils {
   /// Sadece nota ismini döndür (oktav olmadan)
   static String getNoteNameOnly(String note, {bool useTurkish = false}) {
     if (note.isEmpty) return '';
-    
+
     final cleanNote = note.replaceAll(RegExp(r'\d+'), '');
     return useTurkish ? toTurkish(cleanNote) : cleanNote;
+  }
+
+  /// Frekansı en yakın nota ve oktavına çevirir (örn: 440.0 -> "A4")
+  static String frequencyToNote(double frequency) {
+    if (frequency <= 0) return '';
+    
+    const notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    
+    // MIDI nota formülü
+    double midiNote = 69 + 12 * (log(frequency / 440.0) / log(2));
+    int roundedMidi = midiNote.round();
+    
+    int noteIndex = roundedMidi % 12;
+    int octave = (roundedMidi ~/ 12) - 1;
+    
+    if (noteIndex < 0) noteIndex += 12;
+    if (octave < 0) octave = 0; // En düşük oktav 0 olsun
+    
+    return '${notes[noteIndex]}$octave';
   }
 } 

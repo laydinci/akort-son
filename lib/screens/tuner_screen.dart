@@ -24,6 +24,12 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
   @override
   void initState() {
     super.initState();
+    
+    // Enstrüman akort ekranı = Manuel mod
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<TunerProvider>().setChromaticMode(false);
+    });
+    
     _pulseController = AnimationController(
       duration: const Duration(seconds: 2),
       vsync: this,
@@ -190,6 +196,17 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
       builder: (context, tunerProvider, child) {
         final isListening = tunerProvider.isListening;
         
+        // --- YENİ VE DOĞRU KONTROL MANTIĞI ---
+        // Bağlama ve benzeri saz türlerini bir listede toplayalım.
+        const baglamaTypes = [
+          InstrumentType.baglama,
+          InstrumentType.shortNeckBaglama,
+          InstrumentType.longNeckBaglama,
+        ];
+        
+        final bool isCurrentInstrumentBaglama = baglamaTypes.contains(tunerProvider.currentInstrument.type);
+        // --- BİTTİ ---
+        
         return Scaffold(
           body: Container(
             decoration: const BoxDecoration(
@@ -269,8 +286,8 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
                       formattedStrings: tunerProvider.formattedStringNotes, // Formatlanmış notalar
                       selectedIndex: tunerProvider.currentStringIndex,
                       onStringSelected: tunerProvider.setCurrentString,
-                      isBaglama: tunerProvider.currentInstrument.type == InstrumentType.longNeckBaglama || 
-                                tunerProvider.currentInstrument.type == InstrumentType.shortNeckBaglama,
+                      // --- YENİ KONTROL BURADA KULLANILIYOR ---
+                      isBaglama: isCurrentInstrumentBaglama,
                     ),
                   ),
                   
@@ -359,9 +376,7 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
       return _buildSilentState(context);
     }
 
-    // Nota analizi için TunerService kullan
-    final tunerService = TunerService();
-    final analysis = tunerService.analyzeFrequency(frequency);
+    // TunerProvider'dan gelen verileri kullan
     final cents = tunerProvider.centDifference; // Enstrüman tuner'ında hedef tel ile karşılaştırma
     
     // Nota doğruluğuna göre renk
@@ -482,7 +497,8 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
         ),
       ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        // mainAxisAlignment: MainAxisAlignment.center, // Bunu kaldırmak esnekliğe yardımcı olabilir
+        // mainAxisSize: MainAxisSize.min, // Bunu kaldırmak esnekliğe yardımcı olabilir
         children: [
           // Frekans göstergesi - modern tasarım
           Container(
@@ -511,10 +527,13 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
             ),
           ),
           
-          const SizedBox(height: 20), // 40'tan 20'ye düşürdüm
+          const SizedBox(height: 20),
           
-          // Ana nota göstergesi - büyük ve etkileyici
-          AnimatedBuilder(
+          // ***************************************************************
+          // ******** ÇÖZÜM BURADA: Ana göstergeyi Expanded ile sarmak ********
+          // ***************************************************************
+          Expanded(
+            child: AnimatedBuilder(
             animation: _rotationAnimation,
             builder: (context, child) {
               return Stack(
@@ -592,7 +611,8 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
                         ),
                         if (note.isNotEmpty)
                           Text(
-                            'Oktav ${note.replaceAll(RegExp(r'[A-G]#?'), '')}',
+                            // DOĞRU REGEX: Hem diyez (#) hem de bemol (b) karakterlerini siler.
+                            'Oktav ${note.replaceAll(RegExp(r'[A-G#b]'), '')}', 
                             style: TextStyle(
                               fontSize: 14,
                               color: Colors.grey[400],
@@ -605,6 +625,7 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
                 ],
               );
             },
+          ),
           ),
           
           const SizedBox(height: 20), // 40'tan 20'ye düşürdüm

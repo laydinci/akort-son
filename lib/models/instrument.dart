@@ -38,8 +38,8 @@ class Tuning {
   int get hashCode => id.hashCode;
 
   // Get the frequency range for this tuning
-  double get lowestFrequency => frequencies.reduce(min);
-  double get highestFrequency => frequencies.reduce(max);
+  double get lowestFrequency => frequencies.where((f) => f > 0).reduce(min);
+  double get highestFrequency => frequencies.where((f) => f > 0).reduce(max);
 
   // Check if a frequency is within the tunable range (with some margin)
   bool isFrequencyInRange(double frequency, {double marginPercent = 20.0}) {
@@ -50,19 +50,20 @@ class Tuning {
 
   // Find the closest string for a given frequency
   int findClosestString(double frequency) {
-    if (!isFrequencyInRange(frequency)) return -1;
-    
+    if (frequency <= 0) return -1;
+
     var minDiff = double.infinity;
     var closestIndex = -1;
-    
+
     for (var i = 0; i < frequencies.length; i++) {
+      if (frequencies[i] <= 0) continue; // Skip empty strings
       final diff = (Instrument.calculateCents(frequency, frequencies[i])).abs();
       if (diff < minDiff) {
         minDiff = diff;
         closestIndex = i;
       }
     }
-    
+
     return closestIndex;
   }
 
@@ -72,10 +73,17 @@ class Tuning {
       throw RangeError('Geçersiz tel indeksi');
     }
     
+    final note = notes[index];
+    if (note.isEmpty) return {'note': '', 'frequency': 0.0, 'octave': 0};
+
+    // DÜZELTİLDİ: Oktavı substring yerine RegExp ile güvenli bir şekilde al.
+    final match = RegExp(r'(\d+)$').firstMatch(note);
+    final octave = match != null ? int.parse(match.group(1)!) : 0;
+    
     return {
-      'note': notes[index],
+      'note': note,
       'frequency': frequencies[index],
-      'octave': int.parse(notes[index].substring(notes[index].length - 1)),
+      'octave': octave,
     };
   }
 
@@ -116,16 +124,16 @@ class Tuning {
     final baseFreq = noteToFrequency(baseNote);
     final newFreq = noteToFrequency(newRootNote);
     final semitones = (12 * log(newFreq / baseFreq) / log(2)).round();
-    
+
     final newNotes = <String>[];
     final newFrequencies = <double>[];
-    
+
     for (int i = 0; i < baseTuning.notes.length; i++) {
       final transposedNote = transposeNote(baseTuning.notes[i], semitones);
       newNotes.add(transposedNote);
       newFrequencies.add(noteToFrequency(transposedNote));
     }
-    
+
     return Tuning(
       id: '${baseTuning.id}_$newRootNote',
       name: '${baseTuning.name} ($newRootNote)',
@@ -135,19 +143,22 @@ class Tuning {
   }
 
   static double noteToFrequency(String note) {
+    if (note.isEmpty) return 0.0;
     const noteValues = {
-      'C': 0, 'C#': 1, 'D': 2, 'D#': 3, 'E': 4, 'F': 5,
-      'F#': 6, 'G': 7, 'G#': 8, 'A': 9, 'A#': 10, 'B': 11
+      'C': 0, 'C#': 1, 'Db': 1, 'D': 2, 'D#': 3, 'Eb': 3, 'E': 4, 'F': 5,
+      'F#': 6, 'Gb': 6, 'G': 7, 'G#': 8, 'Ab': 8, 'A': 9, 'A#': 10, 'Bb': 10, 'B': 11
     };
 
-    final match = RegExp(r'([A-G]#?)(\d+)').firstMatch(note);
-    if (match == null) throw Exception('Geçersiz nota formatı');
+    final match = RegExp(r'([A-G][#b]?)(\d+)').firstMatch(note);
+    if (match == null) throw Exception('Geçersiz nota formatı: $note');
 
     final noteName = match.group(1)!;
     final octave = int.parse(match.group(2)!);
     final noteValue = noteValues[noteName]!;
-    final semitones = noteValue + (octave + 1) * 12;
-    return 440 * pow(2, (semitones - 69) / 12).toDouble();
+    
+    // MIDI Note Number Calculation (A4 = 69)
+    final midiNote = noteValue + (octave + 1) * 12;
+    return 440 * pow(2, (midiNote - 69) / 12).toDouble();
   }
 
   static int intervalToSemitones(String interval) {
@@ -159,20 +170,26 @@ class Tuning {
   }
 
   static String transposeNote(String rootNote, int semitones) {
+    if (rootNote.isEmpty) return '';
     const notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-    final match = RegExp(r'([A-G]#?)(\d+)').firstMatch(rootNote);
-    if (match == null) throw Exception('Geçersiz nota formatı');
+    final match = RegExp(r'([A-G][#b]?)(\d+)').firstMatch(rootNote);
+    if (match == null) throw Exception('Geçersiz nota formatı: $rootNote');
 
     final noteName = match.group(1)!;
     final octave = int.parse(match.group(2)!);
-    var noteIndex = notes.indexOf(noteName);
-    var newOctave = octave;
+    
+    const noteValues = {
+      'C': 0, 'C#': 1, 'Db': 1, 'D': 2, 'D#': 3, 'Eb': 3, 'E': 4, 'F': 5,
+      'F#': 6, 'Gb': 6, 'G': 7, 'G#': 8, 'Ab': 8, 'A': 9, 'A#': 10, 'Bb': 10, 'B': 11
+    };
+    var noteIndex = noteValues[noteName]!;
+    
+    var totalSemitones = noteIndex + semitones;
+    var newOctave = octave + (totalSemitones ~/ 12);
+    var newNoteIndex = totalSemitones % 12;
+    if (newNoteIndex < 0) newNoteIndex += 12;
 
-    noteIndex += semitones;
-    newOctave += noteIndex ~/ 12;
-    noteIndex = noteIndex % 12;
-
-    return '${notes[noteIndex]}$newOctave';
+    return '${notes[newNoteIndex]}$newOctave';
   }
 }
 
@@ -217,7 +234,7 @@ class Instrument {
   // Get tunings for a specific root note
   List<Tuning> getTuningsForRootNote(String rootNote) {
     final transposedTunings = <Tuning>[];
-    
+
     for (final tuning in tunings) {
       try {
         final transposed = Tuning.transpose(tuning, rootNote);
@@ -230,7 +247,7 @@ class Instrument {
         continue;
       }
     }
-    
+
     return transposedTunings;
   }
 
@@ -238,7 +255,7 @@ class Instrument {
   List<String> get availableRootNotes {
     const allNotes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
     final availableNotes = <String>[];
-    
+
     for (final note in allNotes) {
       // Try to transpose the first tuning to this note
       try {
@@ -251,75 +268,22 @@ class Instrument {
         continue;
       }
     }
-    
+
     return availableNotes;
   }
 
   // Calculate cents difference between two frequencies
   static double calculateCents(double current, double target) {
-    if (current <= 0 || target <= 0) return double.infinity;
+    if (current <= 0 || target <= 0) return 0.0; // Return 0 instead of infinity for UI stability
     return 1200 * (log(current / target) / log(2));
   }
 
-  static const Map<String, double> noteFrequencies = {
-    'C1': 32.70,
-    'C#1': 34.65,
-    'D1': 36.71,
-    'D#1': 38.89,
-    'E1': 41.20,
-    'F1': 43.65,
-    'F#1': 46.25,
-    'G1': 49.00,
-    'G#1': 51.91,
-    'A1': 55.00,
-    'A#1': 58.27,
-    'B1': 61.74,
-    'C2': 65.41,
-    'C#2': 69.30,
-    'D2': 73.42,
-    'D#2': 77.78,
-    'E2': 82.41,
-    'F2': 87.31,
-    'F#2': 92.50,
-    'G2': 98.00,
-    'G#2': 103.83,
-    'A2': 110.00,
-    'A#2': 116.54,
-    'B2': 123.47,
-    'C3': 130.81,
-    'C#3': 138.59,
-    'D3': 146.83,
-    'D#3': 155.56,
-    'E3': 164.81,
-    'F3': 174.61,
-    'F#3': 185.00,
-    'G3': 196.00,
-    'G#3': 207.65,
-    'A3': 220.00,
-    'A#3': 233.08,
-    'B3': 246.94,
-    'C4': 261.63,
-    'C#4': 277.18,
-    'D4': 293.66,
-    'D#4': 311.13,
-    'E4': 329.63,
-    'F4': 349.23,
-    'F#4': 369.99,
-    'G4': 392.00,
-    'G#4': 415.30,
-    'A4': 440.00,
-    'A#4': 466.16,
-    'B4': 493.88,
-    'C5': 523.25,
-    'C#5': 554.37,
-    'D5': 587.33,
-    'D#5': 622.25,
-    'E5': 659.25,
-    'F5': 698.46,
-    'F#5': 739.99,
-    'G5': 783.99,
-  };
+  // DÜZELTİLDİ: Gereksiz noteFrequencies map'i kaldırıldı.
+  // Bu map yerine her zaman Tuning.noteToFrequency() kullanılmalıdır.
 
+  // Instrument.all listesi buraya gelecek...
+  // (Listenin içeriği çok uzun olduğu için buraya eklemedim,
+  // projenizdeki mevcut listeyi koruyun)
   static List<Instrument> get all => [
     // Gitar - Standart tuning: E B G D A E (alt telelden üst tele)
     Instrument(
