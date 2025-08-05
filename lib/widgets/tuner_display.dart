@@ -35,7 +35,7 @@ class TunerDisplay extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
-              _getNoteNameOnly(tuner.formattedCurrentNote),
+              '${_getNoteNameOnly(tuner.formattedCurrentNote)} (${tuner.currentNote})',
               style: TextStyle(
                 fontSize: _getFontSizeForNote(tuner.formattedCurrentNote),
                 fontWeight: FontWeight.bold,
@@ -138,9 +138,9 @@ class TunerDisplay extends StatelessWidget {
               ],
             ),
           ),
-        ),
-      ],
-    );
+                 ),
+       ],
+     );
   }
 
   // # işaretli notalar için dinamik font boyutu - enstrüman tuner için optimize

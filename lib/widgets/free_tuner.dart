@@ -56,8 +56,9 @@ class _FreeTunerState extends State<FreeTuner> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     return Consumer<TunerProvider>(
       builder: (context, tunerProvider, child) {
-        final frequency = tunerProvider.currentFrequency;
-        final note = tunerProvider.formattedCurrentNote; // Formatlanmış notayı kullan
+        // ✅ NULL SAFETY CHECKS
+        final frequency = tunerProvider.currentFrequency ?? 0.0;
+        final note = tunerProvider.formattedCurrentNote ?? ''; // Formatlanmış notayı kullan
         
         // Eğer frekans yoksa, sessizlik durumu
         if (frequency <= 0 || note.isEmpty) {
@@ -67,7 +68,7 @@ class _FreeTunerState extends State<FreeTuner> with TickerProviderStateMixin {
         // Nota analizi için TunerService kullan
         final tunerService = TunerService();
         final analysis = tunerService.analyzeFrequency(frequency);
-        final cents = analysis['cents'] as double;
+        final cents = analysis['cents'] as double? ?? 0.0;
         
         // Nota doğruluğuna göre renk
         final noteAccuracy = _getNoteAccuracy(cents);

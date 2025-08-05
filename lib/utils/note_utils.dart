@@ -1,33 +1,43 @@
 class NoteUtils {
-  // İngilizce notaları Türkçe karşılıkları
+  // İngilizce notaları Türkçe karşılıkları - bemol/diyez güncellemesi
   static const Map<String, String> _englishToTurkish = {
     'C': 'Do',
     'C#': 'Do#',
+    'Db': 'Reb', // Re bemol
     'D': 'Re', 
-    'D#': 'Re#',
+    'D#': 'Re#', // Eski versiyon uyumluluğu için
+    'Eb': 'Mib', // Mi bemol
     'E': 'Mi',
     'F': 'Fa',
     'F#': 'Fa#',
+    'Gb': 'Solb', // Sol bemol
     'G': 'Sol',
     'G#': 'Sol#',
+    'Ab': 'Lab', // La bemol
     'A': 'La',
-    'A#': 'La#',
+    'A#': 'La#', // Eski versiyon uyumluluğu için
+    'Bb': 'Sib', // Si bemol
     'B': 'Si',
   };
 
-  // Türkçe notaları İngilizce karşılıkları
+  // Türkçe notaları İngilizce karşılıkları - bemol/diyez güncellemesi
   static const Map<String, String> _turkishToEnglish = {
     'Do': 'C',
     'Do#': 'C#',
+    'Reb': 'Db',
     'Re': 'D',
     'Re#': 'D#', 
+    'Mib': 'Eb', // Mi bemol
     'Mi': 'E',
     'Fa': 'F',
     'Fa#': 'F#',
+    'Solb': 'Gb',
     'Sol': 'G',
     'Sol#': 'G#',
+    'Lab': 'Ab',
     'La': 'A',
     'La#': 'A#',
+    'Sib': 'Bb', // Si bemol
     'Si': 'B',
   };
 
