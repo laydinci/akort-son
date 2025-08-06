@@ -39,6 +39,8 @@ dependencies:
   permission_handler: ^11.3.0
   # State yönetimi için
   provider: ^6.1.1
+  # Ayarları kaydetmek için
+  shared_preferences: ^2.2.2
   # UI bileşenleri için
   flutter_material_design_icons: ^1.1.7296
   google_fonts: ^6.1.0

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/instrument.dart';
 import '../utils/note_utils.dart';
 import '../services/tuner_service.dart';
@@ -34,6 +35,7 @@ class TunerProvider extends ChangeNotifier {
   Color _statusColor = Colors.grey.shade800;
   String _statusText = 'Başlamak için Başlat\'a basın';
   double _centSensitivity = 10.0;
+  double _tolerance = 2.0; // Yeni: Yeşil tolerans ayarı (0-10 cent)
   
   // --- Akort Kilitleme State ---
   bool _isStringTuned = false;
@@ -54,6 +56,7 @@ class TunerProvider extends ChangeNotifier {
   NoteDisplayMode get noteDisplayMode => _noteDisplayMode;
   bool get isChromaticMode => _isChromaticMode;
   double get centSensitivity => _centSensitivity;
+  double get tolerance => _tolerance; // Yeni: Tolerans getter'ı
   List<Instrument> get instruments => Instrument.all;
   
   // --- Akort Kilitleme Getter'ları ---
@@ -63,6 +66,13 @@ class TunerProvider extends ChangeNotifier {
   void startTuning() => startListening();
   void setCentSensitivity(double sensitivity) {
     _centSensitivity = sensitivity;
+    _saveSettings();
+    notifyListeners();
+  }
+  
+  void setTolerance(double tolerance) {
+    _tolerance = tolerance;
+    _saveSettings();
     notifyListeners();
   }
   
@@ -115,6 +125,8 @@ class TunerProvider extends ChangeNotifier {
       _statusText = 'Hata: $_error';
       notifyListeners();
     });
+    // Uygulama başladığında ayarları yükle
+    _loadSettings();
   }
 
   // --- KONTROL METOTLARI ---
@@ -122,6 +134,7 @@ class TunerProvider extends ChangeNotifier {
   void setInstrument(Instrument instrument) {
     _currentInstrument = instrument;
     setTuning(instrument.tunings.first);
+    _saveSettings();
   }
 
   void setTuning(Tuning tuning) {
@@ -129,6 +142,7 @@ class TunerProvider extends ChangeNotifier {
     _currentStringIndex = 0;
     _tunedStrings = List.filled(tuning.notes.length, false);
     _resetTuningState();
+    _saveSettings();
     notifyListeners();
   }
 
@@ -148,6 +162,7 @@ class TunerProvider extends ChangeNotifier {
   
   void setNoteDisplayMode(NoteDisplayMode mode) {
       _noteDisplayMode = mode;
+      _saveSettings();
       notifyListeners();
   }
   
@@ -344,15 +359,29 @@ class TunerProvider extends ChangeNotifier {
 
   Color _getTuningColor(double cents) {
     final absCents = cents.abs();
-    if (absCents <= 2.0) return const Color(0xFF4CAF50); // Yeşil
-    if (absCents <= 10.0) return const Color(0xFFFFC107); // Sarı
+    if (absCents <= _tolerance) return const Color(0xFF4CAF50); // Yeşil
+    if (absCents <= _getYellowRange()) return const Color(0xFFFFC107); // Sarı
     return const Color(0xFFF44336); // Kırmızı
+  }
+  
+  // Yeni: Sarı aralığın üst sınırını hesapla
+  double _getYellowRange() {
+    // Tolerans 0-10 arasında, sarı aralık da buna göre ayarlanır
+    if (_tolerance <= 2) return 8.0;      // 0-2 cent: sarı 8'e kadar
+    if (_tolerance <= 3) return 9.0;      // 3 cent: sarı 9'a kadar
+    if (_tolerance <= 4) return 10.0;     // 4 cent: sarı 10'a kadar
+    if (_tolerance <= 5) return 11.0;     // 5 cent: sarı 11'e kadar
+    if (_tolerance <= 6) return 12.0;     // 6 cent: sarı 12'ye kadar
+    if (_tolerance <= 7) return 13.0;     // 7 cent: sarı 13'e kadar
+    if (_tolerance <= 8) return 14.0;     // 8 cent: sarı 14'e kadar
+    if (_tolerance <= 9) return 15.0;     // 9 cent: sarı 15'e kadar
+    return 16.0;                          // 10 cent: sarı 16'ya kadar
   }
 
   TuningStatus _getTuningStatusFromCents(double cents) {
     final absCents = cents.abs();
-    if (absCents <= 2.0) return TuningStatus.perfect;
-    if (absCents <= _centSensitivity) return TuningStatus.close;
+    if (absCents <= _tolerance) return TuningStatus.perfect;
+    if (absCents <= _getYellowRange()) return TuningStatus.close;
     return TuningStatus.far;
   }
 
@@ -376,6 +405,79 @@ class TunerProvider extends ChangeNotifier {
     _tuningStatus = TuningStatus.unknown;
     _statusColor = Colors.grey.shade800;
     _isStringTuned = false;
+  }
+
+  // Ayarları kaydet
+  Future<void> _saveSettings() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      
+      // Temel ayarlar
+      await prefs.setDouble('centSensitivity', _centSensitivity);
+      await prefs.setDouble('tolerance', _tolerance);
+      await prefs.setInt('noteDisplayMode', _noteDisplayMode.index);
+      
+      // Enstrüman ve akort ayarları
+      await prefs.setString('currentInstrumentName', _currentInstrument.name);
+      await prefs.setString('currentTuningName', _currentTuning.name);
+      
+    } catch (e) {
+      print('Ayarlar kaydedilirken hata: $e');
+    }
+  }
+
+  // Ayarları yükle
+  Future<void> _loadSettings() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      
+      // Cent hassasiyeti
+      final savedCentSensitivity = prefs.getDouble('centSensitivity');
+      if (savedCentSensitivity != null) {
+        _centSensitivity = savedCentSensitivity;
+      }
+      
+      // Tolerans
+      final savedTolerance = prefs.getDouble('tolerance');
+      if (savedTolerance != null) {
+        _tolerance = savedTolerance;
+      }
+      
+      // Nota gösterim modu
+      final savedNoteDisplayMode = prefs.getInt('noteDisplayMode');
+      if (savedNoteDisplayMode != null && savedNoteDisplayMode < NoteDisplayMode.values.length) {
+        _noteDisplayMode = NoteDisplayMode.values[savedNoteDisplayMode];
+      }
+      
+      // Enstrüman ve akort ayarları
+      final savedInstrumentName = prefs.getString('currentInstrumentName');
+      if (savedInstrumentName != null) {
+        final savedInstrument = Instrument.all.firstWhere(
+          (instrument) => instrument.name == savedInstrumentName,
+          orElse: () => Instrument.all.first,
+        );
+        _currentInstrument = savedInstrument;
+        
+        // Akort ayarını da yükle
+        final savedTuningName = prefs.getString('currentTuningName');
+        if (savedTuningName != null) {
+          final savedTuning = savedInstrument.tunings.firstWhere(
+            (tuning) => tuning.name == savedTuningName,
+            orElse: () => savedInstrument.tunings.first,
+          );
+          _currentTuning = savedTuning;
+        } else {
+          _currentTuning = savedInstrument.tunings.first;
+        }
+        
+        // Akort kilitleme listesini güncelle
+        _tunedStrings = List.filled(_currentTuning.notes.length, false);
+      }
+      
+      notifyListeners();
+    } catch (e) {
+      print('Ayarlar yüklenirken hata: $e');
+    }
   }
 
   @override

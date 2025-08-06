@@ -183,8 +183,10 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
       context: context,
       builder: (context) => SettingsDialog(
         centSensitivity: tunerProvider.centSensitivity,
+        tolerance: tunerProvider.tolerance,
         noteDisplayMode: tunerProvider.noteDisplayMode,
         onSensitivityChanged: tunerProvider.setCentSensitivity,
+        onToleranceChanged: tunerProvider.setTolerance,
         onNoteDisplayModeChanged: tunerProvider.setNoteDisplayMode,
       ),
     );
