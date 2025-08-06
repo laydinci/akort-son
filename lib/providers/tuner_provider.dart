@@ -34,6 +34,10 @@ class TunerProvider extends ChangeNotifier {
   Color _statusColor = Colors.grey.shade800;
   String _statusText = 'Başlamak için Başlat\'a basın';
   double _centSensitivity = 10.0;
+  
+  // --- Akort Kilitleme State ---
+  bool _isStringTuned = false;
+  List<bool> _tunedStrings = [];
 
   // --- Getter'lar ---
   Instrument get currentInstrument => _currentInstrument;
@@ -51,6 +55,10 @@ class TunerProvider extends ChangeNotifier {
   bool get isChromaticMode => _isChromaticMode;
   double get centSensitivity => _centSensitivity;
   List<Instrument> get instruments => Instrument.all;
+  
+  // --- Akort Kilitleme Getter'ları ---
+  bool get isStringTuned => _isStringTuned;
+  List<bool> get tunedStrings => _tunedStrings;
   
   void startTuning() => startListening();
   void setCentSensitivity(double sensitivity) {
@@ -119,6 +127,7 @@ class TunerProvider extends ChangeNotifier {
   void setTuning(Tuning tuning) {
     _currentTuning = tuning;
     _currentStringIndex = 0;
+    _tunedStrings = List.filled(tuning.notes.length, false);
     _resetTuningState();
     notifyListeners();
   }
@@ -140,6 +149,43 @@ class TunerProvider extends ChangeNotifier {
   void setNoteDisplayMode(NoteDisplayMode mode) {
       _noteDisplayMode = mode;
       notifyListeners();
+  }
+  
+  // --- Akort Kilitleme Metodları ---
+  
+  // Mevcut teli "akortlu" olarak işaretle
+  void markCurrentStringAsTuned() {
+    if (_currentStringIndex < _tunedStrings.length) {
+      _tunedStrings[_currentStringIndex] = true;
+      
+      // Otomatik olarak sonraki tele geç
+      if (_currentStringIndex < _currentTuning.notes.length - 1) {
+        setStringIndex(_currentStringIndex + 1);
+      }
+      
+      notifyListeners();
+    }
+  }
+  
+  // Akort durumunu kontrol et ve otomatik işaretle
+  void _checkAutoTuning() {
+    // Bağlama için otomatik işaretleme
+    const baglamaTypes = [
+      InstrumentType.baglama,
+      InstrumentType.shortNeckBaglama,
+      InstrumentType.longNeckBaglama,
+    ];
+    
+    final bool isBaglama = baglamaTypes.contains(_currentInstrument.type);
+    
+    if (isBaglama && !_isChromaticMode) {
+      // Eğer 5 saniye boyunca 10 cent içindeyse otomatik işaretle
+      if (_tuningStatus == TuningStatus.perfect || 
+          (_tuningStatus == TuningStatus.close && _centDifference.abs() <= 10)) {
+        // Burada bir timer kullanabilirsiniz
+        _isStringTuned = true;
+      }
+    }
   }
 
   Future<void> toggleListening() async {
@@ -207,6 +253,9 @@ class TunerProvider extends ChangeNotifier {
     print("MOD: ${_isChromaticMode ? 'Kromatik' : 'Manuel'}");
     print("GELEN SES: ${_currentFrequency.toStringAsFixed(2)} Hz (Nota: $_currentNote)");
     print("İLK HEDEF: ${targetFreq.toStringAsFixed(2)} Hz (Nota: $targetNoteName)");
+    print("Kromatik Mod: $_isChromaticMode"); // DEBUG: Kromatik mod kontrolü
+    print("Seçili Tel İndeksi: $_currentStringIndex"); // DEBUG: Seçili tel indeksi
+    print("Toplam Tel Sayısı: ${_currentTuning.notes.length}"); // DEBUG: Toplam tel sayısı
     
     // ---- BİTTİ ----
 
@@ -236,8 +285,19 @@ class TunerProvider extends ChangeNotifier {
     final targetNoteBase = targetNoteName.replaceAll(RegExp(r'\d+'), '');
     final detectedNoteBase = _currentNote.replaceAll(RegExp(r'\d+'), '');
 
+    // DEBUG LOG'LARI
+    print("===== MANUEL MOD DEBUG =====");
+    print("Seçili Tel: ${_currentStringIndex + 1} - Hedef Nota: $targetNoteName");
+    print("Hedef Nota Tabanı: $targetNoteBase");
+    print("Algılanan Nota: $_currentNote");
+    print("Algılanan Nota Tabanı: $detectedNoteBase");
+    print("Karşılaştırma: $detectedNoteBase == $targetNoteBase ?");
+    print("=============================");
+
     // Eğer algılanan nota, hedeflenen notayla (oktavsız) aynıysa...
     if (detectedNoteBase == targetNoteBase) {
+      print(">>> DOĞRU TEL - Yeşil olmalı");
+      
       // --- AKILLI OKTAV MANTIĞI BURADA ÇALIŞIR ---
       double smartTargetFreq = 0.0;
       double minDifference = double.infinity;
@@ -264,6 +324,8 @@ class TunerProvider extends ChangeNotifier {
       _statusText = _getStatusTextFromCents(_centDifference);
 
     } else {
+      print(">>> YANLIŞ TEL - Kırmızı olmalı");
+      
       // --- "YANLIŞ TEL" DURUMU BURADA ELE ALINIR ---
       _tuningStatus = TuningStatus.wrong;
       _statusText = 'Yanlış Tel ($detectedNoteBase)';
@@ -271,9 +333,11 @@ class TunerProvider extends ChangeNotifier {
       // Göstergeyi ortada sabitle
       _centDifference = 0.0; 
       
-      // NİHAİ DÜZELTME: Rengi nötr gri yerine KIRMIZI yap.
+      // Rengi KIRMIZI yap
       _statusColor = const Color(0xFFF44336); // Kırmızı
     }
+    
+    print("Final Durum: $_tuningStatus, Renk: $_statusColor");
   }
 
   // --- YARDIMCI METOTLAR ---
@@ -311,6 +375,7 @@ class TunerProvider extends ChangeNotifier {
     _centDifference = 0.0;
     _tuningStatus = TuningStatus.unknown;
     _statusColor = Colors.grey.shade800;
+    _isStringTuned = false;
   }
 
   @override

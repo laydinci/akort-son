@@ -21,6 +21,12 @@ class _FreeTunerState extends State<FreeTuner> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    
+    // FreeTuner her zaman kromatik modda çalışmalı
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<TunerProvider>().setChromaticMode(true);
+    });
+    
     _pulseController = AnimationController(
       duration: const Duration(seconds: 2),
       vsync: this,
@@ -68,9 +74,33 @@ class _FreeTunerState extends State<FreeTuner> with TickerProviderStateMixin {
         // TunerProvider'dan gelen verileri kullan
         final cents = tunerProvider.centDifference;
         
-        // Nota doğruluğuna göre renk
-        final noteAccuracy = _getNoteAccuracy(cents);
-        final statusText = _getStatusText(cents);
+        // ÇÖZÜM: Provider'dan gelen rengi ve durumu direkt kullan
+        final NoteAccuracy noteAccuracy;
+        final String statusText;
+        
+        // FreeTuner her zaman kromatik modda çalışır, 
+        // bu yüzden yanlış tel durumu olmaz
+        // Ama yine de provider'dan gelen değerleri kullanalım
+        if (tunerProvider.tuningStatus == TuningStatus.unknown) {
+          // Eğer durum bilinmiyorsa, cent'e göre hesapla
+          noteAccuracy = _getNoteAccuracy(cents);
+          statusText = _getStatusText(cents);
+        } else {
+          // Provider'dan gelen renk ve durumu kullan
+          noteAccuracy = NoteAccuracy(
+            tunerProvider.statusColor,
+            tunerProvider.tuningStatus == TuningStatus.perfect 
+              ? 'Mükemmel' 
+              : tunerProvider.tuningStatus == TuningStatus.close 
+                ? 'Yakın' 
+                : tunerProvider.tuningStatus == TuningStatus.far
+                  ? 'Uzak'
+                  : 'Çok Uzak'
+          );
+          statusText = tunerProvider.statusText.isNotEmpty 
+            ? tunerProvider.statusText 
+            : _getStatusText(cents);
+        }
         
         return _buildTunerDisplay(
           context: context,

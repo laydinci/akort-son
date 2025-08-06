@@ -379,16 +379,24 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
     // TunerProvider'dan gelen verileri kullan
     final cents = tunerProvider.centDifference; // Enstrüman tuner'ında hedef tel ile karşılaştırma
     
-    // Nota doğruluğuna göre renk
-    final noteAccuracy = _getNoteAccuracy(cents);
-    final statusText = _getStatusText(cents);
+    // ÇÖZÜM: Provider'dan gelen rengi ve durumu direkt kullan
+    final noteAccuracy = NoteAccuracy(
+      tunerProvider.statusColor,  // Provider'dan gelen renk
+      tunerProvider.tuningStatus == TuningStatus.wrong 
+        ? 'Yanlış Tel' 
+        : tunerProvider.tuningStatus == TuningStatus.perfect 
+          ? 'Mükemmel' 
+          : tunerProvider.tuningStatus == TuningStatus.close 
+            ? 'Yakın' 
+            : 'Uzak'
+    );
     
     return _buildTunerDisplay(
       context: context,
       frequency: frequency,
       note: note,
       cents: cents,
-      statusText: statusText,
+      statusText: tunerProvider.statusText,  // Provider'dan gelen metin
       accuracy: noteAccuracy,
     );
   }
