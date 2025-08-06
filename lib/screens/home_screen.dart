@@ -189,13 +189,19 @@ class _HomeScreenState extends State<HomeScreen> {
                         ],
                       ),
                       child: ElevatedButton(
-                        onPressed: () {
-                          Navigator.push(
+                        onPressed: () async {
+                          final tuner = Provider.of<TunerProvider>(context, listen: false);
+                          
+                          // Enstrüman ekranına git ve kapatılmasını bekle
+                          await Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (context) => const TunerScreen(),
                             ),
                           );
+
+                          // Geri dönüldü, modu chromatic yap
+                          tuner.setChromaticMode(true);
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.transparent,
