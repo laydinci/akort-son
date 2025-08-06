@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/tuner_provider.dart';
-import '../services/tuner_service.dart';
 import 'dart:math' as math;
 
 // Ana ekran için serbest tuner widget'ı
@@ -62,9 +61,9 @@ class _FreeTunerState extends State<FreeTuner> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     return Consumer<TunerProvider>(
       builder: (context, tunerProvider, child) {
-        // ✅ NULL SAFETY CHECKS
-        final frequency = tunerProvider.currentFrequency ?? 0.0;
-        final note = tunerProvider.formattedCurrentNote ?? ''; // Formatlanmış notayı kullan
+        // Tuner provider'dan verileri al
+        final frequency = tunerProvider.currentFrequency;
+        final note = tunerProvider.formattedCurrentNote; // Formatlanmış notayı kullan
         
         // Eğer frekans yoksa, sessizlik durumu
         if (frequency <= 0 || note.isEmpty) {

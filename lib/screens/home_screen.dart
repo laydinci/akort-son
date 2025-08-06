@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../models/instrument.dart';
 import '../providers/tuner_provider.dart';
-import '../widgets/tuning_meter.dart';
 import '../widgets/settings_dialog.dart';
-import '../widgets/instrument_dialog.dart';
 import 'tuner_screen.dart';
 import '../widgets/free_tuner.dart';
 
@@ -27,30 +24,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  void _showInstrumentDialog(BuildContext context, TunerProvider tunerProvider) {
-    showDialog(
-      context: context,
-      builder: (context) => InstrumentDialog(
-        selectedInstrument: tunerProvider.currentInstrument,
-        instruments: Instrument.all,
-        onInstrumentSelected: tunerProvider.setInstrument,
-      ),
-    );
-  }
 
-  void _showSettingsDialog(BuildContext context, TunerProvider tunerProvider) {
-    showDialog(
-      context: context,
-      builder: (context) => SettingsDialog(
-        centSensitivity: tunerProvider.centSensitivity,
-        tolerance: tunerProvider.tolerance,
-        noteDisplayMode: tunerProvider.noteDisplayMode,
-        onSensitivityChanged: tunerProvider.setCentSensitivity,
-        onToleranceChanged: tunerProvider.setTolerance,
-        onNoteDisplayModeChanged: tunerProvider.setNoteDisplayMode,
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -297,18 +271,5 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Color _getTuningColor(TuningStatus status) {
-    switch (status) {
-      case TuningStatus.perfect:
-        return Colors.green;
-      case TuningStatus.close:
-        return Colors.yellow;
-      case TuningStatus.far:
-        return Colors.red;
-      case TuningStatus.wrong:
-        return Colors.red;
-      case TuningStatus.unknown:
-        return Colors.white24;
-    }
-  }
+
 } 

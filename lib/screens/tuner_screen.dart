@@ -6,7 +6,6 @@ import '../providers/tuner_provider.dart';
 import '../widgets/string_selector.dart';
 import '../widgets/instrument_dialog.dart';
 import '../widgets/settings_dialog.dart';
-import '../services/tuner_service.dart';
 
 class TunerScreen extends StatefulWidget {
   const TunerScreen({super.key});
@@ -805,31 +804,7 @@ class _TunerScreenState extends State<TunerScreen> with TickerProviderStateMixin
     );
   }
 
-  NoteAccuracy _getNoteAccuracy(double cents) {
-    final absCents = cents.abs();
-    if (absCents <= 5.0) {
-      return NoteAccuracy(Colors.green, 'Mükemmel');
-    } else if (absCents <= 15.0) {
-      return NoteAccuracy(Colors.yellow, 'Yakın');
-    } else if (absCents <= 30.0) {
-      return NoteAccuracy(Colors.orange, 'Uzak');
-    } else {
-      return NoteAccuracy(Colors.red, 'Çok Uzak');
-    }
-  }
 
-  String _getStatusText(double cents) {
-    final absCents = cents.abs();
-    if (absCents <= 5.0) {
-      return 'Mükemmel Akort';
-    } else if (absCents <= 15.0) {
-      return cents > 0 ? 'Biraz Tiz' : 'Biraz Pes';
-    } else if (absCents <= 30.0) {
-      return cents > 0 ? 'Çok Tiz' : 'Çok Pes';
-    } else {
-      return cents > 0 ? 'Aşırı Tiz' : 'Aşırı Pes';
-    }
-  }
 
   String _getNoteNameOnly(String note) {
     // Eğer nota çift gösterim içeriyorsa (örn: "C (Do)"), kısa format kullan

@@ -16,11 +16,10 @@ class TunerService {
   final _errorController = StreamController<String>.broadcast();
 
   static const int _sampleRate = 44100;
-  // _bufferSize artık sadece record paketi için bir TAVSİYE niteliğinde.
-  static const int _bufferSize = 8192; // 4096 -> 8192 (bas gitar için daha iyi analiz)
 
   bool _isInitialized = false;
   bool _isRunning = false;
+  StreamSubscription<List<int>>? _audioStreamSubscription;
 
   Stream<PitchAnalysisResult> get onPitch => _controller.stream;
   Stream<String> get onError => _errorController.stream;
@@ -56,13 +55,19 @@ class TunerService {
 
       _isRunning = true;
 
-      stream.listen(
+      // CRITICAL: Store subscription to prevent memory leaks
+      _audioStreamSubscription = stream.listen(
         (data) {
-          _analyzeAudio(Uint8List.fromList(data));
+          if (_isRunning) {  // Only process if still running
+            _analyzeAudio(Uint8List.fromList(data));
+          }
         },
         onError: (error) {
           _errorController.add("Ses akışında hata: $error");
           stop();
+        },
+        onDone: () {
+          _isRunning = false;
         },
       );
     } catch (e) {
@@ -71,10 +76,17 @@ class TunerService {
   }
 
   void _analyzeAudio(Uint8List audioData) {
+    // Skip processing if not running (prevents unnecessary computation)
+    if (!_isRunning) return;
+    
     final samples = _convertBytesToSamples(audioData);
+    
+    // Skip empty or too small samples
+    if (samples.length < 1024) return;
+    
     final result = _getPitchYIN(samples);
 
-    if (result != null) {
+    if (result != null && _isRunning) {
       _controller.add(result);
     }
   }
@@ -89,12 +101,14 @@ class TunerService {
   }
 
   PitchAnalysisResult? _getPitchYIN(Float32List samples) {
-    // DÜZELTME: yinBufferSize'i sabit _bufferSize yerine gelen 'samples' verisinin
-    // gerçek uzunluğuna göre dinamik olarak hesapla. Bu, çökmemizi engeller.
-    final yinBufferSize = samples.length ~/ 2;
+    // Optimize buffer size for better performance
+    const maxBufferSize = 2048; // Limit buffer size to prevent excessive computation
+    final yinBufferSize = (samples.length ~/ 2).clamp(512, maxBufferSize);
+    
+    if (yinBufferSize < 512) return null; // Skip too small buffers
+    
     final yinBuffer = Float32List(yinBufferSize);
     
-    int period = 0;
     double delta = 0.0;
     double runningSum = 0.0;
     
@@ -127,7 +141,12 @@ class TunerService {
         final confidence = 1.0 - yinBuffer[tau];
         final pitch = _sampleRate / tau;
 
-        if (pitch < 30 || pitch > 1500 || confidence < 0.5) { // 50 -> 30 (bas gitar için)
+        // Debug: Sadece gerektiğinde
+        // if (pitch >= 430 && pitch <= 450) {
+        //   print("🎯 A4 DEBUG: Pitch: ${pitch.toStringAsFixed(2)}Hz, Confidence: ${confidence.toStringAsFixed(3)}");
+        // }
+        
+        if (pitch < 30 || pitch > 1500 || confidence < 0.3) { // Confidence 0.5 -> 0.3 (A4 için)
             return null;
         }
 
@@ -142,12 +161,24 @@ class TunerService {
 
   Future<void> stop() async {
     if (!_isRunning) return;
-    await _audioRecorder.stop();
     _isRunning = false;
+    
+    // Cancel stream subscription first to prevent memory leaks
+    await _audioStreamSubscription?.cancel();
+    _audioStreamSubscription = null;
+    
+    // Then stop the recorder
+    await _audioRecorder.stop();
   }
 
   void dispose() {
-    stop();
+    if (_isRunning) {
+      // If still running, stop without await (dispose cannot be async)
+      _isRunning = false;
+      _audioStreamSubscription?.cancel();
+      _audioRecorder.stop();
+    }
+    
     _controller.close();
     _errorController.close();
     _audioRecorder.dispose();

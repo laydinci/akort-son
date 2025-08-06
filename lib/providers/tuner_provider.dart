@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import '../models/instrument.dart';
 import '../utils/note_utils.dart';
 import '../services/tuner_service.dart';
@@ -35,7 +35,7 @@ class TunerProvider extends ChangeNotifier {
   Color _statusColor = Colors.grey.shade800;
   String _statusText = 'Başlamak için Başlat\'a basın';
   double _centSensitivity = 10.0;
-  double _tolerance = 2.0; // Yeni: Yeşil tolerans ayarı (0-10 cent)
+  double _tolerance = 8.0; // Yeni: Yeşil tolerans ayarı (0-10 cent) - Si notası için artırıldı
   
   // --- Akort Kilitleme State ---
   bool _isStringTuned = false;
@@ -90,6 +90,26 @@ class TunerProvider extends ChangeNotifier {
       case NoteDisplayMode.both:
         final turkishNote = NoteUtils.toTurkish(_currentNote);
         return '$_currentNote / $turkishNote';
+    }
+  }
+  
+  String get formattedTargetNote {
+    if (_isChromaticMode || _currentStringIndex >= _currentTuning.notes.length) {
+      return formattedCurrentNote; // Kromatik modda mevcut nota hedef olur
+    }
+    
+    final targetNote = _currentTuning.notes[_currentStringIndex];
+    if (targetNote.isEmpty) return '';
+    
+    // NoteDisplayMode'a göre formatlama yapalım
+    switch (_noteDisplayMode) {
+      case NoteDisplayMode.english:
+        return targetNote;
+      case NoteDisplayMode.turkish:
+        return NoteUtils.toTurkish(targetNote);
+      case NoteDisplayMode.both:
+        final turkishNote = NoteUtils.toTurkish(targetNote);
+        return '$targetNote / $turkishNote';
     }
   }
   
@@ -182,26 +202,7 @@ class TunerProvider extends ChangeNotifier {
     }
   }
   
-  // Akort durumunu kontrol et ve otomatik işaretle
-  void _checkAutoTuning() {
-    // Bağlama için otomatik işaretleme
-    const baglamaTypes = [
-      InstrumentType.baglama,
-      InstrumentType.shortNeckBaglama,
-      InstrumentType.longNeckBaglama,
-    ];
-    
-    final bool isBaglama = baglamaTypes.contains(_currentInstrument.type);
-    
-    if (isBaglama && !_isChromaticMode) {
-      // Eğer 5 saniye boyunca 10 cent içindeyse otomatik işaretle
-      if (_tuningStatus == TuningStatus.perfect || 
-          (_tuningStatus == TuningStatus.close && _centDifference.abs() <= 10)) {
-        // Burada bir timer kullanabilirsiniz
-        _isStringTuned = true;
-      }
-    }
-  }
+  
 
   Future<void> toggleListening() async {
     if (_isListening) {
@@ -214,6 +215,9 @@ class TunerProvider extends ChangeNotifier {
   Future<void> startListening() async {
     if (_isListening) return;
     try {
+      // Ekranı açık tut
+      await WakelockPlus.enable();
+      
       await _tunerService.start();
       _pitchSubscription = _tunerService.onPitch.listen(_processPitchAnalysis);
       _isListening = true;
@@ -228,9 +232,18 @@ class TunerProvider extends ChangeNotifier {
 
   Future<void> stopListening() async {
     if (!_isListening) return;
-    await _tunerService.stop();
-    await _pitchSubscription?.cancel();
     _isListening = false;
+    
+    // Cancel subscription first to prevent memory leaks
+    await _pitchSubscription?.cancel();
+    _pitchSubscription = null;
+    
+    // Then stop the service
+    await _tunerService.stop();
+    
+    // Ekran kilidini kaldır
+    await WakelockPlus.disable();
+    
     _resetTuningState();
     _statusText = 'Durduruldu';
     notifyListeners();
@@ -241,36 +254,58 @@ class TunerProvider extends ChangeNotifier {
   void _processPitchAnalysis(PitchAnalysisResult result) {
     if (result.confidence < 0.75) return;
 
-    final frequency = result.pitch;
+    double frequency = result.pitch;
 
-    if (!_isChromaticMode && !_currentInstrument.isFrequencyPlayable(frequency, marginPercent: 50.0)) {
+    // Bas gitar için özel frekans kontrolü
+    if (_currentInstrument.type == InstrumentType.bass && !_isChromaticMode) {
+      final targetFreq = _currentTuning.frequencies[_currentStringIndex];
+      
+      // Bas gitar için çok daha esnek frekans kontrolü
+      // Hedef frekansın 0.1 katı ile 6 katı arasında olmalı
+      final minFreq = targetFreq * 0.1;
+      final maxFreq = targetFreq * 6.0;
+      
+      if (frequency < minFreq || frequency > maxFreq) {
+        return; // Bu frekans aralığında değilse işleme
+      }
+      
+      // Bas gitar için frekansı hedef frekansa yakın bir değere ayarla
+      // Bu, oktav farkını düzeltir
+      if (frequency > targetFreq * 1.5) {
+        // Eğer frekans hedef frekansın 1.5 katından büyükse, oktav düşür
+        frequency = frequency / 2.0;
+      } else if (frequency < targetFreq * 0.7) {
+        // Eğer frekans hedef frekansın 0.7 katından küçükse, oktav yükselt
+        frequency = frequency * 2.0;
+      }
+    } else if (!_isChromaticMode && !_currentInstrument.isFrequencyPlayable(frequency, marginPercent: 100.0)) {
+      // KISA SAP BAGLAMA için özel debug
+      if (_currentInstrument.type == InstrumentType.shortNeckBaglama && frequency >= 430 && frequency <= 450) {
+        print("🚨 KISA SAP A4 SORUNU: ${frequency.toStringAsFixed(2)}Hz reddedildi!");
+        print("   Enstrüman range: ${_currentInstrument.lowestFrequency.toStringAsFixed(2)}-${_currentInstrument.highestFrequency.toStringAsFixed(2)}Hz");
+        print("   A4 test edildi ama reddedildi!");
+      }
       return;
     }
 
     _currentFrequency = frequency;
-    _currentNote = NoteUtils.frequencyToNote(frequency);
-
-    // ---- LOGLAMA VE HESAPLAMA ----
-    double targetFreq = 0.0;
-    String targetNoteName = '';
-
-    if (_isChromaticMode) {
-      targetNoteName = _currentNote;
-      targetFreq = Tuning.noteToFrequency(targetNoteName);
-    } else {
-      if (_currentStringIndex < _currentTuning.notes.length) {
-        targetNoteName = _currentTuning.notes[_currentStringIndex];
-        targetFreq = _currentTuning.frequencies[_currentStringIndex];
-      }
-    }
     
-    print("--- CENT HESAPLAMA DETAYLARI (ÖNCE) ---");
-    print("MOD: ${_isChromaticMode ? 'Kromatik' : 'Manuel'}");
-    print("GELEN SES: ${_currentFrequency.toStringAsFixed(2)} Hz (Nota: $_currentNote)");
-    print("İLK HEDEF: ${targetFreq.toStringAsFixed(2)} Hz (Nota: $targetNoteName)");
-    print("Kromatik Mod: $_isChromaticMode"); // DEBUG: Kromatik mod kontrolü
-    print("Seçili Tel İndeksi: $_currentStringIndex"); // DEBUG: Seçili tel indeksi
-    print("Toplam Tel Sayısı: ${_currentTuning.notes.length}"); // DEBUG: Toplam tel sayısı
+    // Bas gitar için özel nota algılama
+    if (_currentInstrument.type == InstrumentType.bass && !_isChromaticMode) {
+      // Bas gitar için hedef nota tabanını doğrudan kullan
+      final targetNoteName = _currentTuning.notes[_currentStringIndex];
+      _currentNote = targetNoteName; // Hedef notayı doğrudan kullan
+    } else {
+      _currentNote = NoteUtils.frequencyToNote(frequency);
+    }
+
+    // Manuel modda işlemleri gerçekleştir
+    
+    // Debug bilgileri: Gerektiğinde açılabilir
+    // print("--- CENT HESAPLAMA DETAYLARI (ÖNCE) ---");
+    // print("MOD: ${_isChromaticMode ? 'Kromatik' : 'Manuel'}");
+    // print("GELEN SES: ${_currentFrequency.toStringAsFixed(2)} Hz (Nota: $_currentNote)");
+    // print("İLK HEDEF: ${targetFreq.toStringAsFixed(2)} Hz (Nota: $targetNoteName)");
     
     // ---- BİTTİ ----
 
@@ -299,32 +334,60 @@ class TunerProvider extends ChangeNotifier {
 
     final targetNoteBase = targetNoteName.replaceAll(RegExp(r'\d+'), '');
     final detectedNoteBase = _currentNote.replaceAll(RegExp(r'\d+'), '');
+    
+    // ÖZEL: Si notası için enharmonic kontrolü (Si = B, Sib = Bb)
+    final normalizedTarget = _normalizeNoteName(targetNoteBase);
+    final normalizedDetected = _normalizeNoteName(detectedNoteBase);
 
-    // DEBUG LOG'LARI
-    print("===== MANUEL MOD DEBUG =====");
-    print("Seçili Tel: ${_currentStringIndex + 1} - Hedef Nota: $targetNoteName");
-    print("Hedef Nota Tabanı: $targetNoteBase");
-    print("Algılanan Nota: $_currentNote");
-    print("Algılanan Nota Tabanı: $detectedNoteBase");
-    print("Karşılaştırma: $detectedNoteBase == $targetNoteBase ?");
-    print("=============================");
+    // Debug bilgileri: Sadece gerektiğinde
+    // print("===== MANUEL MOD DEBUG (${targetNoteBase}) =====");
+    // print("Karşılaştırma: $normalizedDetected == $normalizedTarget ? ${normalizedDetected == normalizedTarget}");
 
     // Eğer algılanan nota, hedeflenen notayla (oktavsız) aynıysa...
-    if (detectedNoteBase == targetNoteBase) {
-      print(">>> DOĞRU TEL - Yeşil olmalı");
+    if (normalizedDetected == normalizedTarget) {
+      // print(">>> DOĞRU TEL - Yeşil olmalı");
       
-      // --- AKILLI OKTAV MANTIĞI BURADA ÇALIŞIR ---
+      // --- BAS GİTAR İÇİN ÖZEL OKTAV MANTIĞI ---
       double smartTargetFreq = 0.0;
-      double minDifference = double.infinity;
+      
+      // Bas gitar için hedef frekansı doğrudan kullan
+      if (_currentInstrument.type == InstrumentType.bass) {
+        smartTargetFreq = _currentTuning.frequencies[_currentStringIndex]; // Hedef frekansı doğrudan kullan
+      } 
+      // KISA SAP BAGLAMA ve diğer enstrümanlar için iyileştirilmiş oktav mantığı
+      else {
+        // Önce tanımlı tuning frekansını kontrol et
+        final definedTargetFreq = _currentTuning.frequencies[_currentStringIndex];
+        final centDiffToDefined = Instrument.calculateCents(_currentFrequency, definedTargetFreq).abs();
+        
+        // Debug: Sadece sorunlu durumlar için
+        // print("🎯 DEBUG: ${_currentInstrument.name} - Tel ${_currentStringIndex + 1}: ${definedTargetFreq.toStringAsFixed(2)}Hz");
+        
+        // Eğer tanımlı frekansa 60 cent'ten yakınsa, doğrudan kullan
+        // ÖZEL: A4 için 80 cent toleransı (kısa sap bağlama son tel için)
+        final toleranceForNote = (targetNoteBase == 'A' && definedTargetFreq == 440.0) ? 80.0 : 60.0;
+        
+        if (centDiffToDefined <= toleranceForNote) {
+          smartTargetFreq = definedTargetFreq;
+          if (targetNoteBase == 'A' || targetNoteBase == 'B') {
+            print("Tanımlı frekansta kalıyor: ${smartTargetFreq.toStringAsFixed(2)}Hz (tolerans: $toleranceForNote)");
+          }
+        } else {
+          // Aksi takdirde oktav mantığı uygula
+          double minDifference = double.infinity;
+          for (int octave = 0; octave <= 8; octave++) {
+            final potentialTargetFreq = Tuning.noteToFrequency('$targetNoteBase$octave');
+            if (potentialTargetFreq <= 0) continue;
 
-      for (int octave = 0; octave <= 8; octave++) {
-        final potentialTargetFreq = Tuning.noteToFrequency('$targetNoteBase$octave');
-        if (potentialTargetFreq <= 0) continue;
-
-        final difference = (_currentFrequency - potentialTargetFreq).abs();
-        if (difference < minDifference) {
-          minDifference = difference;
-          smartTargetFreq = potentialTargetFreq;
+            final difference = (_currentFrequency - potentialTargetFreq).abs();
+            if (difference < minDifference) {
+              minDifference = difference;
+              smartTargetFreq = potentialTargetFreq;
+            }
+          }
+          if (targetNoteBase == 'A' || targetNoteBase == 'B') {
+            print("Oktav mantığı uygulandı: ${smartTargetFreq.toStringAsFixed(2)}Hz (hedef: $targetNoteBase)");
+          }
         }
       }
       
@@ -337,9 +400,24 @@ class TunerProvider extends ChangeNotifier {
       _statusColor = _getTuningColor(_centDifference);
       _tuningStatus = _getTuningStatusFromCents(_centDifference);
       _statusText = _getStatusTextFromCents(_centDifference);
+      
+      // TÜM NOTALAR için renk debug
+      double effectiveTolerance = _tolerance;
+      if (_currentInstrument.type == InstrumentType.shortNeckBaglama) {
+        if (_currentNote.startsWith('A') || _currentNote.startsWith('B')) {
+          effectiveTolerance = _tolerance * 2.0;
+        } else {
+          effectiveTolerance = _tolerance * 1.5;
+        }
+      } else if (_currentInstrument.type == InstrumentType.longNeckBaglama) {
+        effectiveTolerance = _tolerance * 1.8;
+      } else if (_currentNote.startsWith('B')) {
+        effectiveTolerance = _tolerance * 1.5;
+      }
+      // print("RENK DEBUG (${targetNoteBase}): Cent farkı: ${_centDifference.toStringAsFixed(1)}, Tolerans: ${effectiveTolerance.toStringAsFixed(1)}, Renk: ${_statusColor.value.toRadixString(16)}");
 
     } else {
-      print(">>> YANLIŞ TEL - Kırmızı olmalı");
+      // print(">>> YANLIŞ TEL - Kırmızı olmalı");
       
       // --- "YANLIŞ TEL" DURUMU BURADA ELE ALINIR ---
       _tuningStatus = TuningStatus.wrong;
@@ -351,15 +429,56 @@ class TunerProvider extends ChangeNotifier {
       // Rengi KIRMIZI yap
       _statusColor = const Color(0xFFF44336); // Kırmızı
     }
-    
-    print("Final Durum: $_tuningStatus, Renk: $_statusColor");
+  }
+  
+  // Nota isimlerini normalleştir (enharmonic eşdeğerleri)
+  String _normalizeNoteName(String noteName) {
+    switch (noteName.toUpperCase()) {
+      case 'A#': return 'Bb';
+      case 'C#': return 'Db'; 
+      case 'D#': return 'Eb';
+      case 'F#': return 'Gb';
+      case 'G#': return 'Ab';
+      // Ters yönde de kontrol et (Si notası için kritik)
+      case 'BB': return 'Bb';  // Si bemol
+      case 'DB': return 'Db';  // Re bemol  
+      case 'EB': return 'Eb';  // Mi bemol
+      case 'GB': return 'Gb';  // Sol bemol
+      case 'AB': return 'Ab';  // La bemol
+      default: return noteName.toUpperCase();
+    }
   }
 
   // --- YARDIMCI METOTLAR ---
 
   Color _getTuningColor(double cents) {
     final absCents = cents.abs();
-    if (absCents <= _tolerance) return const Color(0xFF4CAF50); // Yeşil
+    
+    // Bas gitar için daha esnek tolerans
+    double effectiveTolerance = _tolerance;
+    if (_currentInstrument.type == InstrumentType.bass && !_isChromaticMode) {
+      effectiveTolerance = _tolerance * 2.0; // Bas gitar için 2 kat tolerans
+    }
+    
+    // KISA SAP BAGLAMA için özel tolerans (A4 son tel sorunu için)
+    if (_currentInstrument.type == InstrumentType.shortNeckBaglama) {
+      // Kısa sap bağlamada son tel (A4) ve Si notası için uzun sap gibi esnek tolerans
+      if (_currentNote.startsWith('A') || _currentNote.startsWith('B')) {
+        effectiveTolerance = _tolerance * 2.0; // Uzun sap bağlama ile aynı tolerans
+      } else {
+        effectiveTolerance = _tolerance * 1.5; // Diğer notalar için de biraz esnek
+      }
+    }
+    // Uzun sap bağlama için genel esnek tolerans (zaten çalışıyor)
+    else if (_currentInstrument.type == InstrumentType.longNeckBaglama) {
+      effectiveTolerance = _tolerance * 1.8; // Uzun sap genel toleransı
+    }
+    // Si notası için özel tolerans (tüm enstrümanlarda)
+    else if (_currentNote.startsWith('B')) {
+      effectiveTolerance = _tolerance * 1.5; // Si notası için 1.5 kat tolerans
+    }
+    
+    if (absCents <= effectiveTolerance) return const Color(0xFF4CAF50); // Yeşil
     if (absCents <= _getYellowRange()) return const Color(0xFFFFC107); // Sarı
     return const Color(0xFFF44336); // Kırmızı
   }
@@ -380,7 +499,14 @@ class TunerProvider extends ChangeNotifier {
 
   TuningStatus _getTuningStatusFromCents(double cents) {
     final absCents = cents.abs();
-    if (absCents <= _tolerance) return TuningStatus.perfect;
+    
+    // Bas gitar için daha esnek tolerans
+    double effectiveTolerance = _tolerance;
+    if (_currentInstrument.type == InstrumentType.bass && !_isChromaticMode) {
+      effectiveTolerance = _tolerance * 2.0; // Bas gitar için 2 kat tolerans
+    }
+    
+    if (absCents <= effectiveTolerance) return TuningStatus.perfect;
     if (absCents <= _getYellowRange()) return TuningStatus.close;
     return TuningStatus.far;
   }
@@ -422,7 +548,7 @@ class TunerProvider extends ChangeNotifier {
       await prefs.setString('currentTuningName', _currentTuning.name);
       
     } catch (e) {
-      print('Ayarlar kaydedilirken hata: $e');
+      // print('Ayarlar kaydedilirken hata: $e'); // Debug için
     }
   }
 
@@ -476,15 +602,28 @@ class TunerProvider extends ChangeNotifier {
       
       notifyListeners();
     } catch (e) {
-      print('Ayarlar yüklenirken hata: $e');
+      // print('Ayarlar yüklenirken hata: $e'); // Debug için
     }
   }
 
   @override
   void dispose() {
-    stopListening();
+    // Stop listening and clean up subscriptions
+    if (_isListening) {
+      _isListening = false;
+      _pitchSubscription?.cancel();
+      _pitchSubscription = null;
+      
+      // Ekran kilidini kaldır
+      WakelockPlus.disable();
+    }
+    
     _errorSubscription?.cancel();
+    _errorSubscription = null;
+    
+    // Dispose the service last
     _tunerService.dispose();
+    
     super.dispose();
   }
 } 

@@ -9,9 +9,6 @@ class TunerDisplay extends StatelessWidget {
   Widget build(BuildContext context) {
     final tuner = Provider.of<TunerProvider>(context);
     final currentFrequency = tuner.currentFrequency;
-    final targetFrequency = tuner.targetFrequency;
-    final currentNote = tuner.currentNote;
-    final targetNote = tuner.currentTuning.notes[tuner.currentStringIndex];
     final tuningColor = tuner.statusColor;
     final statusText = tuner.statusText;
     final centDifference = tuner.centDifference;

@@ -57,8 +57,10 @@ class AppHeader extends StatelessWidget {
                   context: context,
                   builder: (context) => SettingsDialog(
                     centSensitivity: tuner.centSensitivity,
+                    tolerance: tuner.tolerance,
                     noteDisplayMode: tuner.noteDisplayMode,
                     onSensitivityChanged: tuner.setCentSensitivity,
+                    onToleranceChanged: tuner.setTolerance,
                     onNoteDisplayModeChanged: tuner.setNoteDisplayMode,
                   ),
                 );

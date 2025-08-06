@@ -113,15 +113,19 @@ class NoteUtils {
     
     const notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
     
-    // MIDI nota formülü
+    // MIDI nota formülü - A4 = 440Hz = MIDI Note 69
     double midiNote = 69 + 12 * (log(frequency / 440.0) / log(2));
     int roundedMidi = midiNote.round();
+    
+    // Güvenli aralık kontrolü (C0-B8 arası)
+    roundedMidi = roundedMidi.clamp(12, 119); // C1-B8 arası
     
     int noteIndex = roundedMidi % 12;
     int octave = (roundedMidi ~/ 12) - 1;
     
-    if (noteIndex < 0) noteIndex += 12;
-    if (octave < 0) octave = 0; // En düşük oktav 0 olsun
+    // Debug çıktısı - Sadece gerektiğinde
+    // final detectedNote = '${notes[noteIndex]}$octave';
+    // print("FREQ->NOTE DEBUG: ${frequency.toStringAsFixed(2)}Hz -> MIDI:$roundedMidi -> $detectedNote");
     
     return '${notes[noteIndex]}$octave';
   }
